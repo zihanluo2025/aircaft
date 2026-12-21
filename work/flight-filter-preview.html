@@ -1,0 +1,82 @@
+<div class="viz-dotted-background" id="turnaround-filter-preview">
+  <section aria-label="Flights filter preview">
+    <div class="scope" role="group" aria-label="Flight scope">
+      <button type="button" data-scope="all" aria-pressed="false">All flights (4)</button>
+      <button type="button" data-scope="following" aria-pressed="true">★ Following (3)</button>
+    </div>
+    <div class="filters">
+      <label>Status
+        <select data-filter="status">
+          <option value="">Any status</option>
+          <option>Scheduled</option>
+          <option>Cleaning</option>
+          <option>Done</option>
+        </select>
+      </label>
+      <label>Flight group
+        <select data-filter="group">
+          <option value="">All groups</option>
+          <option>Intl</option>
+          <option>JQ</option>
+          <option>VA</option>
+        </select>
+      </label>
+      <label>Arrival time
+        <select data-filter="hour">
+          <option value="">All hours</option>
+          <option>17:00–17:59</option>
+          <option>21:00–21:59</option>
+        </select>
+      </label>
+      <button type="button" class="clear">Clear filters</button>
+    </div>
+    <p class="result" aria-live="polite">3 flights</p>
+    <ul>
+      <li data-followed data-status="Scheduled" data-group="JQ" data-hour="17:00–17:59"><strong>17:00 · JQ 680</strong><span>Scheduled</span></li>
+      <li data-followed data-status="Cleaning" data-group="JQ" data-hour="21:00–21:59"><strong>21:10 · JQ 907</strong><span>Cleaning</span></li>
+      <li data-followed data-status="Done" data-group="Intl" data-hour="21:00–21:59"><strong>21:25 · QR 915</strong><span>Done</span></li>
+      <li hidden data-status="Scheduled" data-group="VA" data-hour="21:00–21:59"><strong>21:40 · VA 247</strong><span>Scheduled</span></li>
+    </ul>
+  </section>
+</div>
+<style>
+#turnaround-filter-preview section { background: #0d1220; color: #e6edf8; border-radius: 12px; padding: 16px; font: 500 15px system-ui, sans-serif; }
+#turnaround-filter-preview :is(.scope,.filters) { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+#turnaround-filter-preview .filters { margin-top: 12px; }
+#turnaround-filter-preview label { display: grid; gap: 4px; color: #abbad1; }
+#turnaround-filter-preview :is(button,select) { min-height: 44px; padding: 6px 10px; background: #151e30; color: #e6edf8; border: 1px solid #394961; border-radius: 8px; font: inherit; }
+#turnaround-filter-preview button[aria-pressed="true"] { background: #e6edf8; color: #0d1220; }
+#turnaround-filter-preview .result { margin: 12px 0 6px; color: #abbad1; }
+#turnaround-filter-preview ul { margin: 0; padding: 0; list-style: none; }
+#turnaround-filter-preview li:not([hidden]) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; padding: 8px 0; border-top: 1px solid #394961; }
+</style>
+<script>
+{
+  const root = document.getElementById('turnaround-filter-preview');
+  const scopeButtons = [...root.querySelectorAll('[data-scope]')];
+  const filters = [...root.querySelectorAll('[data-filter]')];
+  const rows = [...root.querySelectorAll('li')];
+  const clear = root.querySelector('.clear');
+  let scope = 'following';
+  function update() {
+    for (const button of scopeButtons) button.setAttribute('aria-pressed', String(button.dataset.scope === scope));
+    for (const row of rows) {
+      row.hidden = (scope === 'following' && !row.hasAttribute('data-followed')) ||
+        filters.some(filter => filter.value && filter.value !== row.dataset[filter.dataset.filter]);
+    }
+    clear.disabled = filters.every(filter => !filter.value);
+    const count = rows.filter(row => !row.hidden).length;
+    root.querySelector('.result').textContent = count === 1 ? '1 flight' : `${count} flights`;
+  }
+  for (const button of scopeButtons) button.addEventListener('click', () => {
+    scope = button.dataset.scope;
+    update();
+  });
+  for (const filter of filters) filter.addEventListener('change', update);
+  clear.addEventListener('click', () => {
+    for (const filter of filters) filter.value = '';
+    update();
+  });
+  update();
+}
+</script>

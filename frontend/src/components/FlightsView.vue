@@ -65,7 +65,9 @@ const arrivalHour = (f) => (f.eta ? Number(f.eta.slice(0, 2)) : null)
 const hourLabel = (hour, minutes = '00') => `${String(hour).padStart(2, '0')}:${minutes}`
 const following = computed(() => state.flights.filter((f) => f.followed))
 const scopedFlights = computed(() => scope.value === 'following' ? following.value : state.flights)
-const groupedFlights = computed(() => scopedFlights.value.filter(GROUP_PREDICATES[groupFilter.value]))
+const groupedFlights = computed(() =>
+  groupFilter.value === null ? scopedFlights.value : scopedFlights.value.filter(GROUP_PREDICATES[groupFilter.value]),
+)
 
 function matchesHour(flight) {
   return hourFilter.value === null || arrivalHour(flight) === hourFilter.value
@@ -81,7 +83,7 @@ const groupCounts = computed(() => {
   return Object.fromEntries(groups.map(([key]) => [key, flights.filter(GROUP_PREDICATES[key]).length]))
 })
 const list = computed(() => activeStatusFlights.value ?? groupedFlights.value.filter(matchesHour))
-const hasFilters = computed(() => groupFilter.value !== DEFAULT_GROUP || hourFilter.value !== null)
+const hasFilters = computed(() => groupFilter.value !== null || hourFilter.value !== null)
 const resultLabel = computed(() => {
   const count = list.value.length
   if (activeStatusFlights.value) return `${STATUS_LABEL[scope.value]} · ${count} ${count === 1 ? 'flight' : 'flights'}`
@@ -95,7 +97,7 @@ function toggleHour(hour) {
 }
 
 function clearFilters() {
-  groupFilter.value = DEFAULT_GROUP
+  groupFilter.value = null
   hourFilter.value = null
 }
 
