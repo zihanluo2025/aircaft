@@ -1,0 +1,27 @@
+x-logs: &logs
+  driver: local
+  options:
+    max-size: "5m"
+    max-file: "3"
+services:
+  backend:
+    logging: *logs
+  frontend:
+    logging: *logs
+  db:
+    logging: *logs
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=32"]
+  caddy:
+    logging: *logs
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    command: ["caddy", "reverse-proxy", "--from", "turnaround.luozihan.space", "--to", "frontend:80"]
+    volumes:
+      - caddy_data:/data
+    depends_on:
+      - frontend
+volumes:
+  caddy_data:

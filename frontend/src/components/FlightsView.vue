@@ -13,9 +13,9 @@ import chinaSouthernLogo from '../assets/airlines/china-southern.svg'
 import fijiLogo from '../assets/airlines/fiji.svg'
 import airNewZealandLogo from '../assets/airlines/air-new-zealand.png'
 
-const scope = ref('following')
-const DEFAULT_GROUP = 'international'
-const groupFilter = ref(DEFAULT_GROUP)
+const showFollowing = false
+const scope = ref('all')
+const groupFilter = ref(null)
 const hourFilter = ref(null)
 const groups = [
   ['international', 'Intl'],
@@ -125,7 +125,7 @@ const chart = computed(() => {
 
 // Everything except the gate, which the template renders separately so the gate number can be bold.
 function subLead(f) {
-  return [f.airline, f.origin && `from ${f.origin}`, f.rego && `Rego ${f.rego}`].filter(Boolean).join(', ')
+  return [f.origin && `From ${f.origin}`, f.rego && `Rego ${f.rego}`].filter(Boolean).join(', ')
 }
 
 /** One line under the toolbar: when flights were last updated, and how much of the quota is used. */
@@ -147,11 +147,17 @@ const dataNote = computed(() => {
   <div class="flight-toolbar">
     <div class="flight-views">
       <div class="flight-view-group" role="group" aria-label="Flight scope">
-        <button type="button" class="chip" :aria-pressed="scope === 'following'" @click="scope = 'following'">
-          Following ({{ following.length }})
-        </button>
         <button type="button" class="chip" :aria-pressed="scope === 'all'" @click="scope = 'all'">
           All flights ({{ state.flights.length }})
+        </button>
+        <button
+          v-if="showFollowing"
+          type="button"
+          class="chip"
+          :aria-pressed="scope === 'following'"
+          @click="scope = 'following'"
+        >
+          Following ({{ following.length }})
         </button>
       </div>
       <div class="flight-view-group" role="group" aria-label="Cleaning status">
@@ -248,14 +254,13 @@ const dataNote = computed(() => {
         </div>
         <div class="r">
           <em>{{ STATUS_LABEL[f.status] }}</em>
-          <small>
-            <span v-if="f.gate" class="gatechip">Gate {{ f.gate }}</span>
-            <template v-if="f.gate && f.minutes !== null">, </template>
-            <template v-if="f.minutes !== null">{{ f.minutes }} min</template>
+          <small v-if="f.gate">
+            <span class="gatechip">Gate <b>{{ f.gate }}</b></span>
           </small>
         </div>
       </button>
       <button
+        v-if="showFollowing"
         type="button"
         class="follow-button"
         :aria-label="`Follow flight ${f.flight_no}`"
@@ -304,6 +309,29 @@ const dataNote = computed(() => {
 }
 .flight-view-group .chip:last-child {
   border-radius: 0 var(--r) var(--r) 0;
+}
+.flight-view-group .chip:only-child {
+  border-radius: var(--r);
+}
+.gatechip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-top: 3px;
+  padding: 2px 7px;
+  border-radius: var(--r);
+  color: var(--ink);
+  font-weight: 600;
+}
+.gatechip b {
+  color: var(--info);
+  font-size: 18px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.strip-main:only-child {
+  padding-right: 8px;
+  grid-column: 1 / -1;
 }
 .flight-view-group .chip:focus-visible {
   z-index: 1;

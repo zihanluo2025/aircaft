@@ -1,5 +1,7 @@
 from datetime import date as Date
 
+from io import BytesIO
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy import delete, select, update
@@ -8,7 +10,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..database import get_db
 from ..deps import get_current_user
-from ..models import Assignment, Flight, RosterEntry, Staff, utcnow
+from ..models import Assignment, Flight, RosterEntry, RosterTemplate, Staff, utcnow
 from ..schemas import (
     ImportApplyOut,
     ImportIn,
@@ -79,15 +81,19 @@ def roster_template(
     start: Date = Query(...),
     db: Session = Depends(get_db),
 ):
-    """A week's blank roster for the team, in the layout the importer reads: names and licences
-    filled in, times left for the manager to type."""
-    staff = db.scalars(select(Staff).where(Staff.team == shift, Staff.active.is_(True)).order_by(Staff.name)).all()
-    workbook = build_roster_template(start, shift, [(s.name, list(s.quals or [])) for s in staff])
+    """Return the team's last valid import, falling back to a blank week."""
+    saved = db.get(RosterTemplate, shift)
+    if saved:
+        workbook = BytesIO(saved.workbook)
+        start = saved.first_day
+    else:
+        staff = db.scalars(select(Staff).where(Staff.team == shift, Staff.active.is_(True)).order_by(Staff.name)).all()
+        workbook = build_roster_template(start, shift, [(s.name, list(s.quals or [])) for s in staff])
     filename = f"roster-{shift}-{start.isoformat()}.xlsx"
     return StreamingResponse(
         workbook,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Cache-Control": "private, no-store", "Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 
@@ -188,7 +194,7 @@ def _preview_out(db: Session, parsed: ParsedRoster, shift: str) -> ImportPreview
     )
 
 
-def _apply_parsed(db: Session, parsed: ParsedRoster, shift: str) -> ImportApplyOut:
+def _apply_parsed(db: Session, parsed: ParsedRoster, shift: str, workbook: bytes | None = None) -> ImportApplyOut:
     """The new import fully replaces the previous version for the chosen shift's team:
     - every roster entry from the new roster's first date onward is cleared (dates the new file no
       longer covers included), then rebuilt from the file; earlier days stay as history for reports;
@@ -259,15 +265,18 @@ def _apply_parsed(db: Session, parsed: ParsedRoster, shift: str) -> ImportApplyO
     for assignment, work_date in stale:
         if (work_date, assignment.staff_id) not in on_duty:
             assignment.staff_id = None
+    if workbook and parsed.shifts and not parsed.bad:
+        db.merge(RosterTemplate(shift=shift, first_day=first_day, workbook=workbook))
     db.commit()
     return ImportApplyOut(days=len(parsed.days), created_staff=created, shifts=parsed.shifts)
 
 
-def _read_xlsx(file: UploadFile, shift: str, today, window) -> ParsedRoster:
+def _read_xlsx(file: UploadFile, shift: str) -> tuple[ParsedRoster, bytes]:
     if not (file.filename or "").lower().endswith(".xlsx"):
         raise HTTPException(status_code=400, detail="Only .xlsx files are supported.")
     try:
-        return parse_roster_xlsx(file.file.read(), today, window)
+        data = file.file.read()
+        return parse_roster_xlsx(data, window=_window(shift)), data
     except Exception as error:  # noqa: BLE001 - any workbook-reading failure becomes one clear message
         raise HTTPException(status_code=400, detail="Could not read that spreadsheet. Is it a valid .xlsx file?") from error
 
@@ -286,11 +295,11 @@ def import_apply(body: ImportIn, db: Session = Depends(get_db)):
 
 @router.post("/import/preview/file", response_model=ImportPreviewOut)
 def import_preview_file(shift: Shift = Form(...), file: UploadFile = File(...), db: Session = Depends(get_db)):
-    parsed = _read_xlsx(file, shift, None, _window(shift))
+    parsed, _ = _read_xlsx(file, shift)
     return _preview_out(db, parsed, shift)
 
 
 @router.post("/import/file", response_model=ImportApplyOut)
 def import_apply_file(shift: Shift = Form(...), file: UploadFile = File(...), db: Session = Depends(get_db)):
-    parsed = _read_xlsx(file, shift, None, _window(shift))
-    return _apply_parsed(db, parsed, shift)
+    parsed, workbook = _read_xlsx(file, shift)
+    return _apply_parsed(db, parsed, shift, workbook)

@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 from typing import Optional
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -35,6 +35,16 @@ class Staff(Base):
     team: Mapped[str] = mapped_column(String(10), index=True)
     quals: Mapped[list] = mapped_column(JSON, default=list)  # subset of ["Driver", "Truck"]
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class RosterTemplate(Base):
+    """Latest fully validated Excel import for each team."""
+
+    __tablename__ = "roster_templates"
+
+    shift: Mapped[str] = mapped_column(String(10), primary_key=True)
+    first_day: Mapped[date] = mapped_column(Date)
+    workbook: Mapped[bytes] = mapped_column(LargeBinary)
 
 
 class RosterEntry(Base):

@@ -6,3 +6,11 @@ __pycache__/
 node_modules/
 dist/
 .DS_Store
+
+.terraform/
+*.tfstate*
+*.tfvars
+*.tfplan
+crash.log
+
+/infra/aws/credentials.local

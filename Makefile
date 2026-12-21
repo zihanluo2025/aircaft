@@ -28,3 +28,7 @@ down:
 
 logs:
 	docker compose logs -f
+
+.PHONY: aws-plan aws-apply aws-start aws-stop aws-status aws-deploy aws-user
+aws-plan aws-apply aws-start aws-stop aws-status aws-deploy aws-user:
+	@bash infra/aws/manage.sh $(@:aws-%=%)

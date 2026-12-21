@@ -8,8 +8,7 @@ import { actions, onDuty, state, toast, toneOf } from '../store.js'
 import PeoplePicker from './PeoplePicker.vue'
 import StaffCard from './StaffCard.vue'
 
-// null = the default: the first (earliest) Start–End on the roster. Tapping Everyone sets 'every'.
-const filter = ref(null)
+const filter = ref('every')
 const shiftOpen = ref(false) // the Shift panel that holds the Start–End filters
 const pickRole = ref(null)
 const importOpen = ref(false)
@@ -75,12 +74,13 @@ const otherChips = computed(() => {
   return list
 })
 const known = computed(() => ['every', ...timeChips.value.map((c) => c[0]), ...otherChips.value.map((c) => c[0])])
-const defaultFilter = computed(() => timeChips.value[0]?.[0] || 'every')
-const current = computed(() => (known.value.includes(filter.value) ? filter.value : defaultFilter.value))
-// A different day or shift starts again on its own earliest time.
+const current = computed(() => (known.value.includes(filter.value) ? filter.value : 'every'))
 watch(
   () => [state.date, state.shift],
-  () => (filter.value = null),
+  () => {
+    filter.value = 'every'
+    shiftOpen.value = false
+  },
 )
 const visible = computed(() => groups.value[current.value])
 // The Shift button shows the chosen time once one is picked, so it's clear while the panel is closed.
@@ -190,7 +190,7 @@ function resetImport() {
 }
 const pasteOpen = ref(false)
 
-// ---- roster template: the week (Monday to Sunday) that contains the date picked at the top ----
+// ---- roster template: the selected week is used only for the blank fallback ----
 const weekStart = computed(() => {
   const [y, m, d] = state.date.split('-').map(Number)
   const day = new Date(Date.UTC(y, m - 1, d))
@@ -255,12 +255,21 @@ async function downloadTemplate() {
     </template>
   </PeoplePicker>
 
-  <h2>On duty today ({{ onDutyList.length }})</h2>
-  <div class="chips" role="group" aria-label="Filter">
-    <button class="chip" :aria-pressed="current === 'every'" @click="filter = 'every'">Everyone ({{ groups.every.length }})</button>
+  <div class="duty-heading">
+    <h2>
+      <button
+        type="button"
+        class="show-all-duty"
+        :aria-pressed="current === 'every'"
+        title="Show everyone on duty"
+        @click="filter = 'every'; shiftOpen = false"
+      >
+        On duty today ({{ onDutyList.length }})
+      </button>
+    </h2>
     <button
       v-if="timeChips.length"
-      class="chip shiftbtn"
+      class="shiftbtn"
       :aria-pressed="!!pickedTime"
       :aria-expanded="shiftOpen"
       aria-controls="shiftPanel"
@@ -269,13 +278,15 @@ async function downloadTemplate() {
       {{ pickedTime ? `Shift: ${pickedTime[1]} (${groups[pickedTime[0]].length})` : 'Shift' }}
       <svg viewBox="0 0 24 24" aria-hidden="true" :class="{ up: shiftOpen }"><path d="M6 9l6 6 6-6" /></svg>
     </button>
-    <button v-for="c in otherChips" :key="c[0]" class="chip" :aria-pressed="current === c[0]" @click="filter = c[0]">
-      {{ c[1] }} ({{ groups[c[0]].length }})
-    </button>
   </div>
   <div v-if="shiftOpen && timeChips.length" id="shiftPanel" class="shiftpanel" role="group" aria-label="Filter by shift time">
     <button v-for="c in timeChips" :key="c[0]" class="chip" :aria-pressed="current === c[0]" @click="pickTime(c[0])">
       <i class="slotdot" :style="{ background: c[2] || 'var(--line)' }" aria-hidden="true"></i>{{ c[1] }} ({{ groups[c[0]].length }})
+    </button>
+  </div>
+  <div class="chips" role="group" aria-label="Filter">
+    <button v-for="c in otherChips" :key="c[0]" class="chip" :aria-pressed="current === c[0]" @click="filter = c[0]">
+      {{ c[1] }} ({{ groups[c[0]].length }})
     </button>
   </div>
   <div style="height: 8px"></div>
@@ -298,14 +309,14 @@ async function downloadTemplate() {
 
   <details class="blk rt" style="margin-top: 10px" :open="importOpen" @toggle="importOpen = $event.target.open">
     <summary>Import roster</summary>
-    <p class="rt-lead">Download the template, fill in the times, then upload it. It goes into the <b>{{ SHIFT_NAME[state.shift] }}</b> shift.</p>
+    <p class="rt-lead">Check the dates, names and times before uploading. It goes into the <b>{{ SHIFT_NAME[state.shift] }}</b> shift.</p>
 
     <ol class="rt-steps">
       <li>
         <span class="rt-num">1</span>
         <div class="rt-body">
           <b>Download the template</b>
-          <small>A blank week with your team's names already filled in</small>
+          <small>The last Excel roster imported without errors for this shift, including its dates and times. If none is saved, you’ll get a blank week.</small>
         </div>
         <button type="button" class="rt-dl" :disabled="downloading" @click="downloadTemplate">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
@@ -380,7 +391,51 @@ async function downloadTemplate() {
 </template>
 
 <style scoped>
+.duty-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 0 8px;
+}
+.duty-heading h2 {
+  margin: 0;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.show-all-duty {
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+}
+.show-all-duty[aria-pressed="true"] {
+  color: var(--info);
+}
+.show-all-duty:hover,
+.show-all-duty:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.duty-heading .shiftbtn {
+  margin-left: auto;
+}
+@media (max-width: 420px) {
+  .duty-heading .shiftbtn {
+    padding-inline: 9px;
+    font-size: 14px;
+    gap: 4px;
+  }
+}
 .shiftbtn {
+  flex: none;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 500;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -398,7 +453,7 @@ async function downloadTemplate() {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 8px;
+  margin-bottom: 8px;
   padding: 10px;
   border: 1px solid var(--line);
   border-radius: 13px;

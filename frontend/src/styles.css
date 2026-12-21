@@ -118,8 +118,7 @@ h3{font-family:var(--f-disp);font-size:20px;font-weight:600;margin:0 0 10px}
 .late{color:var(--warn)} .early{color:var(--ok)}
 .strip .m strong{font-family:var(--f-disp);font-size:24px;font-weight:600;line-height:1.05;display:block}
 .strip .m span{font-size:14px;color:var(--muted)}
-.gatechip{font-weight:700;color:var(--ink)}
-.strip .r{text-align:right}
+.strip .r{text-align:center;min-width:70px}
 .strip .r em{font-style:normal;font-weight:600;font-size:14px;display:block}
 .strip .r small{font-size:13px;color:var(--muted)}
 .s-landed{border-left-color:var(--info)} .s-landed .r em{color:var(--info)}

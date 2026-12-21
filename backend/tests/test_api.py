@@ -440,3 +440,42 @@ def test_timed_roster_sorts_by_start_and_changes_compare_times(client):
 
     back = client.patch(f"/api/roster/{tom}", params=Q, json={"rend": "12:50"}).json()["entry"]
     assert back["changed"] is False
+
+
+def test_template_keeps_latest_valid_excel_per_team(client):
+    from io import BytesIO
+    from openpyxl import Workbook, load_workbook
+
+    def excel(name, extra=None):
+        book = Workbook()
+        book.active.append(["Name", DAY])
+        book.active.append([name, "Early"])
+        if extra:
+            book.active.append(["Other", extra])
+        book.create_sheet("Formatting")
+        buf = BytesIO()
+        book.save(buf)
+        return buf.getvalue()
+
+    def upload(data, shift="morning", preview=False):
+        path = "/api/roster/import/" + ("preview/" if preview else "") + "file"
+        return client.post(path, data={"shift": shift}, files={"file": ("team.xlsx", data)})
+
+    def download(shift="morning"):
+        response = client.get("/api/roster/template", params={"shift": shift, "start": "2027-01-04"})
+        assert response.status_code == 200
+        return response.content
+
+    first, second = excel("Alex"), excel("Priya")
+    assert upload(first).status_code == 200
+    assert download() == first
+    assert load_workbook(BytesIO(download("night"))).sheetnames == ["Roster"]
+    assert upload(second, preview=True).status_code == 200
+    assert upload(b"broken").status_code == 400
+    assert upload(excel("Alex", "invalid")).status_code == 200
+    seed_team(client)
+    assert download() == first
+    assert upload(first, "night").status_code == 200
+    assert upload(second).status_code == 200
+    assert download() == second
+    assert download("night") == first
